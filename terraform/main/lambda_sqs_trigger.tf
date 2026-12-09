@@ -6,6 +6,9 @@ resource "aws_sqs_queue" "lambda_trigger_queue" {
   name                       = var.APP_IDENT
   visibility_timeout_seconds = var.APP_TIMEOUT
 
+  # Encrypted at rest with an SQS-owned key (AES-256). Stated so it cannot drift off.
+  sqs_managed_sse_enabled = true
+
   redrive_policy = jsonencode({
     deadLetterTargetArn = aws_sqs_queue.dlq[0].arn
     maxReceiveCount     = 3
@@ -16,6 +19,9 @@ resource "aws_sqs_queue" "dlq" {
   count = var.trigger_type == "sqs" ? 1 : 0
 
   name = "${var.APP_IDENT}-dlq"
+
+  # Encrypted at rest with an SQS-owned key (AES-256). Stated so it cannot drift off.
+  sqs_managed_sse_enabled = true
 }
 
 resource "aws_lambda_event_source_mapping" "lambda_sqs_trigger" {

@@ -145,3 +145,10 @@ aws ecr get-login-password --region us-west-2 | \
 docker pull <account>.dkr.ecr.<region>.amazonaws.com/<repository>:latest
 docker inspect <account>.dkr.ecr.<region>.amazonaws.com/<repository>:latest
 ```
+
+## Encryption defaults
+
+- **API Gateway:** the API and its custom domain are Regional and use `SecurityPolicy_TLS13_1_2_PQ_2025_09`: TLS 1.3 and 1.2, plus hybrid post-quantum key exchange for clients that offer it. API Gateway offers this on Regional endpoints only, so the certificate is created in the API's own region. The endpoint access mode starts at `BASIC`; AWS recommends moving to `STRICT` once traffic is checked.
+- **Outbound calls:** Go 1.24 and later offer post-quantum key exchange (X25519MLKEM768) by default. Keep the `go` line in `go.mod` at 1.24 or higher and do not set `CurvePreferences`.
+- **At rest:** the ECR repository and the SQS queues are encrypted with AES-256, set explicitly in Terraform. Images are scanned on push.
+- These API Gateway settings need the AWS Terraform provider 6.x.
