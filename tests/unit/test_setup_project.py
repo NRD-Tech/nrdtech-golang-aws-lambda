@@ -300,3 +300,17 @@ def test_non_interactive_sqs_triggered_type(tmp_path, monkeypatch):
 
     staging_text = (tmp_path / "config.staging").read_text()
     assert "example.com" in staging_text
+
+
+# ---------------------------------------------------------------------------
+# Trigger names must be ones Terraform acts on
+# ---------------------------------------------------------------------------
+def test_trigger_types_exist_in_terraform():
+    tf_dir = os.path.join(_PROJECT_ROOT, "terraform", "main")
+    text = ""
+    for name in os.listdir(tf_dir):
+        if name.endswith(".tf") and name != "variables.tf":
+            with open(os.path.join(tf_dir, name), encoding="utf-8") as f:
+                text += f.read()
+    for app_type, trigger in setup_project.TRIGGER_TYPE_MAP.items():
+        assert f'"{trigger}"' in text, f"{app_type} -> {trigger} matches nothing in Terraform"

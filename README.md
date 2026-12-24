@@ -6,13 +6,12 @@ Template for a Go Lambda triggered by **EventBridge schedule**, **SQS**, or **AP
 
 - **Run tests:** `go test -v ./...`
 - **Build:** `go build -v ./cmd/lambda`
-- **Deploy staging:** push to `main` (GitHub Actions runs test then deploy).
-- **Deploy production:** tag with `v*` (e.g. `v1.0.0`) and push the tag.
-- **Destroy:** push tag `destroy-staging-*` or `destroy-prod-*` to tear down that environment.
+- **Configure:** `python3 setup.py`
+- **Deploy:** see [GitHub Actions](#github-actions-github-flow), or run `ENVIRONMENT=staging ./deploy.sh` locally.
 
 ## Technology Stack
 
-- Go 1.26.5
+- Go 1.27.5
 - Docker
 - Terraform (single main stack; state in S3)
 - Tags + AWS Resource Groups for cost/resource grouping
@@ -54,16 +53,23 @@ Template for a Go Lambda triggered by **EventBridge schedule**, **SQS**, or **AP
 
 ## GitHub Actions (GitHub Flow)
 
-- Workflow: `.github/workflows/github_flow.yml`
-- Ensure `role-to-assume` and `aws-region` in the workflow match `AWS_ROLE_ARN` and `AWS_DEFAULT_REGION` in `config.global` (or use the same config source).
-- **Staging:** push to `main` → test job runs, then deploy to staging.
-- **Production:** create a version tag (e.g. `git tag v1.0.0`) and push it (`git push origin v1.0.0`) → test then deploy to prod.
-- **Destroy staging:** push a tag matching `destroy-staging-*` (e.g. `destroy-staging-20250227`).
-- **Destroy production:** push a tag matching `destroy-prod-*` (e.g. `destroy-prod-20250227`).
+`setup.py --enable-github-workflow` turns the workflow on (or rename `.github/workflows/github_flow.yml.disabled` to `github_flow.yml`). It reads the role and region from `config.global`.
 
-## Bitbucket
+| Event | What runs |
+|-------|-----------|
+| Pull request to `main` | Tests, Terraform scan, and a staging plan posted as a PR comment |
+| Push to `main` | Tests, Terraform scan, and a staging plan |
+| Publish a GitHub release (`./create-release.sh`) | Tests and a production plan |
+| Actions → Run workflow | Deploys or destroys the environment you pick |
+| Push a tag `destroy-staging-*` / `destroy-prod-*` | Destroys that environment |
+| Every Monday | Drift check on staging and production |
 
-- To use Bitbucket Pipelines instead, enable Pipelines in repository settings. The project includes `bitbucket-pipelines.yml` for that flow.
+`GITHUB_APPROVAL_MODE` in `config.global` decides how plans get applied:
+
+- `dispatch` (default): a push or release only plans. To apply, use **Actions → Run workflow**. Production only runs from `main` or a `v*` tag.
+- `environment`: a push or release also applies, after approval on the `staging` / `production` GitHub Environment. **Add required reviewers to both environments first.** Without them GitHub does not pause, and the apply runs straight away.
+
+Destroy tags also go through those environments, so without required reviewers anyone who can push a tag can destroy production.
 
 ---
 
@@ -87,28 +93,11 @@ git commit -m 'init'
 
 ---
 
-# Deploy and destroy
+# Deploy and destroy from your machine
 
-## Deploy to staging
-
-```bash
-git checkout main
-git add .
-git commit -m 'your message'
-git push origin main
-```
-
-## Deploy to production
-
-```bash
-git tag v1.0.0
-git push origin v1.0.0
-```
-
-## Destroy (GitHub Actions)
-
-- **Staging:** `git tag destroy-staging-$(date +%Y%m%d)` then `git push origin destroy-staging-$(date +%Y%m%d)`
-- **Production:** `git tag destroy-prod-$(date +%Y%m%d)` then `git push origin destroy-prod-$(date +%Y%m%d)`
+- **Staging:** `ENVIRONMENT=staging ./deploy.sh`
+- **Production:** `ENVIRONMENT=prod ./deploy.sh`
+- **Destroy:** add `-d`, e.g. `ENVIRONMENT=staging ./deploy.sh -d`
 
 ---
 
@@ -145,6 +134,19 @@ aws ecr get-login-password --region us-west-2 | \
 docker pull <account>.dkr.ecr.<region>.amazonaws.com/<repository>:latest
 docker inspect <account>.dkr.ecr.<region>.amazonaws.com/<repository>:latest
 ```
+
+## Security defaults
+
+- **Public API:** the `api_gateway` trigger is open to the internet and has no authentication. Add an authorizer in `terraform/main/lambda_api_gateway.tf` or check callers in the app.
+- **AWS access:** the function can write its own logs and publish CloudWatch metrics. Add any other permission it needs in `terraform/main/lambda.tf`.
+- **SQS:** a failed message is retried on its own, without repeating the rest of the batch, then moves to the dead-letter queue, which keeps it for 14 days.
+- **Images:** base images are pinned to a version, and the Docker build token for private packages is passed as a BuildKit secret, so it never lands in an image layer or a Terraform plan.
+- **Logs:** CloudWatch logs are kept for `LOG_RETENTION_DAYS` (default 90).
+- **Providers:** `terraform/main/.terraform.lock.hcl` is committed so every machine uses the same provider builds. After changing a version constraint, refresh it with:
+
+  ```bash
+  cd terraform/main && terraform init -backend=false -upgrade && terraform providers lock -platform=linux_amd64 -platform=linux_arm64 -platform=darwin_amd64 -platform=darwin_arm64 -platform=windows_amd64
+  ```
 
 ## Encryption defaults
 

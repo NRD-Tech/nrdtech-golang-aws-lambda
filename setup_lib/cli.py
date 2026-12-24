@@ -110,7 +110,7 @@ def main():
     write_config_staging(args)
     write_config_prod(args)
     apply_go_mod_module(args.app_name)
-    apply_handler_template(args.app_type)
+    apply_handler_template(args.app_type, args.app_name)
     if not args.non_interactive and not args.enable_github_workflow and not os.path.isfile(constants.WORKFLOW_ENABLED):
         if prompt_yes_no("Enable GitHub workflow?", default_no=True):
             args.enable_github_workflow = True

@@ -1,9 +1,9 @@
 module tmpl-go-lam
 
-go 1.26
+go 1.27
 
-toolchain go1.26.5
+toolchain go1.27.5
 
-require github.com/aws/aws-lambda-go v1.54.0
+require github.com/aws/aws-lambda-go v1.55.1
 
 require github.com/stretchr/testify v1.11.1 // indirect
