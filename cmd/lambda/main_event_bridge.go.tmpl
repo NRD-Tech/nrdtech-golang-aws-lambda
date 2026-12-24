@@ -2,16 +2,22 @@ package main
 
 import (
 	"context"
+	"log/slog"
+
 	"github.com/aws/aws-lambda-go/lambda"
+
+	"tmpl-go-lam/internal/loggingx"
 )
 
-func handler(ctx context.Context, event map[string]interface{}) (map[string]interface{}, error) {
-	return map[string]interface{}{
+func handler(ctx context.Context, event map[string]any) (map[string]any, error) {
+	slog.InfoContext(ctx, "handling scheduled event")
+	return map[string]any{
 		"statusCode": 200,
 		"body":       "Hello World",
 	}, nil
 }
 
 func main() {
+	loggingx.ConfigureJSON()
 	lambda.Start(handler)
 }

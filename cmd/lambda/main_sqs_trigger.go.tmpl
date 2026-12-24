@@ -2,22 +2,36 @@ package main
 
 import (
 	"context"
-	"fmt"
+	"log/slog"
+
+	"github.com/aws/aws-lambda-go/events"
 	"github.com/aws/aws-lambda-go/lambda"
+
+	"tmpl-go-lam/internal/loggingx"
 )
 
-func handler(ctx context.Context, event map[string]interface{}) (map[string]interface{}, error) {
-	for _, record := range event["Records"].([]interface{}) {
-		body := record.(map[string]interface{})["body"].(string)
-		fmt.Println(body)
-	}
+// process handles one message. Return an error to have SQS retry it, and move it to the
+// dead-letter queue after maxReceiveCount attempts.
+func process(ctx context.Context, msg events.SQSMessage) error {
+	// Message bodies can hold customer data, so log the ID and not the body.
+	slog.InfoContext(ctx, "processing message", "message_id", msg.MessageId)
+	return nil
+}
 
-	return map[string]interface{}{
-		"statusCode": 200,
-		"body":       "Hello World",
-	}, nil
+// handler reports failures one by one (ReportBatchItemFailures in lambda_sqs_trigger.tf), so
+// one bad message does not make SQS redeliver the whole batch.
+func handler(ctx context.Context, event events.SQSEvent) (events.SQSEventResponse, error) {
+	var resp events.SQSEventResponse
+	for _, msg := range event.Records {
+		if err := process(ctx, msg); err != nil {
+			slog.ErrorContext(ctx, "message failed", "message_id", msg.MessageId, "error", err)
+			resp.BatchItemFailures = append(resp.BatchItemFailures, events.SQSBatchItemFailure{ItemIdentifier: msg.MessageId})
+		}
+	}
+	return resp, nil
 }
 
 func main() {
+	loggingx.ConfigureJSON()
 	lambda.Start(handler)
 }

@@ -2,7 +2,6 @@
 from __future__ import print_function
 
 import os
-import shutil
 import subprocess
 import sys
 
@@ -22,7 +21,7 @@ def apply_go_mod_module(app_name):
     print("Updated go.mod module to {}".format(app_name))
 
 
-def apply_handler_template(app_type):
+def apply_handler_template(app_type, app_name):
     tmpl_name = constants.TEMPLATE_FILE_BY_TYPE.get(app_type)
     if not tmpl_name:
         return
@@ -30,7 +29,10 @@ def apply_handler_template(app_type):
     if not os.path.isfile(src):
         print("Warning: {} not found; skipping handler setup".format(tmpl_name))
         return
-    shutil.copy2(src, constants.MAIN_GO_PATH)
+    with open(src, "r", encoding="utf-8") as f:
+        content = f.read()
+    with open(constants.MAIN_GO_PATH, "w", encoding="utf-8") as f:
+        f.write(content.replace('"tmpl-go-lam/', '"{}/'.format(app_name.strip())))
     print("Created cmd/lambda/main.go from {}".format(tmpl_name))
     _sync_go_module()
 
